@@ -1,19 +1,9 @@
 
 <?php
 
-// Data sementara produk.
-// Nantinya diganti dengan data dari MySQL.
+require_once __DIR__ . '/../../includes/products.php';
 
-$products = [
-    ['id' => 1, 'name' => 'Meja Kayu Jati Bekas'],
-    ['id' => 2, 'name' => 'Meja Kayu Jati Bekas'],
-    ['id' => 3, 'name' => 'Meja Kayu Jati Bekas'],
-    ['id' => 4, 'name' => 'Meja Kayu Jati Bekas'],
-    ['id' => 5, 'name' => 'Meja Kayu Jati Bekas'],
-    ['id' => 6, 'name' => 'Meja Kayu Jati Bekas'],
-    ['id' => 7, 'name' => 'Meja Kayu Jati Bekas'],
-    ['id' => 8, 'name' => 'Meja Kayu Jati Bekas'],
-];
+$products = catalog_products();
 
 ?>
 
@@ -102,7 +92,7 @@ $products = [
 
 
                 <a
-                    href="./screen/auth/login-screen.php"
+                    href="<?= htmlspecialchars(url('index.php?intent=share')) ?>"
                     class="inline-flex items-center gap-3 rounded-xl border border-white/40 bg-white/5 px-7 py-4 text-sm font-bold text-white transition duration-300 hover:-translate-y-1 hover:bg-white hover:text-[#075d65]"
                 >
 
@@ -170,7 +160,7 @@ $products = [
 
                 <!-- TOP LABEL -->
                 <div class="mb-3 flex items-center justify-between">
-
+                    
                     <div>
                         <p class="text-xs font-semibold uppercase tracking-[0.2em] text-white/50">
                             reClaim Community
@@ -208,7 +198,7 @@ $products = [
                 <div class="flex min-h-[280px] items-center justify-center sm:min-h-[340px]">
 
                     <img
-                        src="./src/img/rafiki.png"
+                        src="<?= htmlspecialchars(url('src/img/rafiki.png')) ?>"
                         alt="Ilustrasi reClaim"
                         class="relative z-10 max-h-[380px] w-full object-contain drop-shadow-2xl transition duration-500 hover:scale-105"
                     >
@@ -367,32 +357,36 @@ $products = [
         </div>
 
 
-        <div class="grid grid-cols-3 gap-4 sm:grid-cols-6">
+        <div class="grid grid-cols-2 gap-4 sm:grid-cols-5">
 
-            <button type="button"
-                    class="flex min-h-20 items-center justify-center rounded-xl bg-[#0b7b83] text-sm font-bold text-white shadow-sm transition hover:bg-[#075d65]">
-                All
-            </button>
+            <a href="<?= htmlspecialchars(url('screen/catalog/catalog-screen.php')) ?>"
+               class="flex min-h-20 items-center justify-center rounded-xl bg-[#0b7b83] text-sm font-bold text-white shadow-sm transition hover:bg-[#075d65]">
+                Semua
+            </a>
 
-            <button type="button"
-                    class="min-h-20 rounded-xl border border-slate-200 bg-white transition hover:border-[#0b7b83] hover:bg-teal-50">
-            </button>
+            <a href="<?= htmlspecialchars(url('screen/catalog/catalog-screen.php')) ?>?category=furniture"
+               class="flex min-h-20 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 transition hover:border-[#0b7b83] hover:bg-teal-50">
+                <span class="text-xl">🪑</span>
+                Furniture
+            </a>
 
-            <button type="button"
-                    class="min-h-20 rounded-xl border border-slate-200 bg-white transition hover:border-[#0b7b83] hover:bg-teal-50">
-            </button>
+            <a href="<?= htmlspecialchars(url('screen/catalog/catalog-screen.php')) ?>?category=elektronik"
+               class="flex min-h-20 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 transition hover:border-[#0b7b83] hover:bg-teal-50">
+                <span class="text-xl">💻</span>
+                Elektronik
+            </a>
 
-            <button type="button"
-                    class="min-h-20 rounded-xl border border-slate-200 bg-white transition hover:border-[#0b7b83] hover:bg-teal-50">
-            </button>
+            <a href="<?= htmlspecialchars(url('screen/catalog/catalog-screen.php')) ?>?category=peralatan"
+               class="flex min-h-20 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 transition hover:border-[#0b7b83] hover:bg-teal-50">
+                <span class="text-xl">🛠️</span>
+                Peralatan
+            </a>
 
-            <button type="button"
-                    class="min-h-20 rounded-xl border border-slate-200 bg-white transition hover:border-[#0b7b83] hover:bg-teal-50">
-            </button>
-
-            <button type="button"
-                    class="min-h-20 rounded-xl border border-slate-200 bg-white transition hover:border-[#0b7b83] hover:bg-teal-50">
-            </button>
+            <a href="<?= htmlspecialchars(url('screen/catalog/catalog-screen.php')) ?>?category=lainnya"
+               class="flex min-h-20 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 transition hover:border-[#0b7b83] hover:bg-teal-50">
+                <span class="text-xl">📦</span>
+                Lainnya
+            </a>
 
         </div>
 
@@ -447,11 +441,11 @@ $products = [
 
                     <!-- PRODUCT IMAGE -->
 
-                    <a href="./screen/catalog/catalog-screen.php"
+                    <a href="<?= htmlspecialchars(url('screen/catalog/catalog-screen.php?id=' . $product['id'])) ?>"
                        class="flex h-56 items-center justify-center overflow-hidden bg-slate-50 p-5">
 
                         <img
-                            src="./public/assets/images/meja-kayu-jati.svg"
+                            src="<?= htmlspecialchars(asset('public/assets/images/meja-kayu-jati.svg')) ?>"
                             alt="<?= htmlspecialchars($product['name']) ?>"
                             loading="lazy"
                             class="h-full w-full object-contain transition duration-300 group-hover:scale-105"
@@ -469,7 +463,7 @@ $products = [
                         </h3>
 
                         <a
-                            href="./screen/catalog/catalog-screen.php"
+                            href="<?= htmlspecialchars(url('index.php?intent=claim&id=' . $product['id'])) ?>"
                             class="mt-4 flex min-h-10 w-full items-center justify-center rounded-lg bg-[#075d65] px-4 text-xs font-bold text-white transition hover:bg-[#0b7b83]"
                         >
                             Claim Now

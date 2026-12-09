@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="Ilustrasi meja kayu">
+  <defs>
+    <linearGradient id="top" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c98f59"/>
+      <stop offset="1" stop-color="#b07a4a"/>
+    </linearGradient>
+    <linearGradient id="leg" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8a5a33"/>
+      <stop offset="1" stop-color="#a06a3e"/>
+    </linearGradient>
+  </defs>
+
+  <ellipse cx="200" cy="256" rx="126" ry="14" fill="#0f172a" opacity="0.07"/>
+
+  <rect x="66" y="118" width="268" height="28" rx="13" fill="url(#top)"/>
+  <rect x="66" y="118" width="268" height="9" rx="4.5" fill="#d79b63" opacity="0.7"/>
+
+  <path d="M96 146h18v102a9 9 0 0 1-18 0Z" fill="url(#leg)"/>
+  <path d="M286 146h18v102a9 9 0 0 1-18 0Z" fill="url(#leg)"/>
+
+  <rect x="108" y="206" width="184" height="10" rx="5" fill="#8a5a33" opacity="0.85"/>
+
+  <g stroke="#8a5a33" stroke-width="2" stroke-linecap="round" opacity="0.35">
+    <path d="M104 130c28 3 56-2 84 0"/>
+    <path d="M212 127c24 2 48-1 72 1"/>
+  </g>
+</svg>

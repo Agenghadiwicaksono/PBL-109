@@ -5,14 +5,14 @@
 
         <div class="flex flex-col items-center justify-between gap-7 pb-8 md:flex-row">
 
-            <a href="./index.php"
+            <a href="<?= htmlspecialchars(url('index.php')) ?>"
                class="text-3xl font-black tracking-tight text-[#087782]">
                 reClaim
             </a>
 
             <nav class="flex flex-wrap justify-center gap-7 text-sm font-medium text-slate-500">
 
-                <a href="#tentang" class="footer-link">
+                <a href="<?= htmlspecialchars(url('index.php#tentang')) ?>" class="footer-link">
                     About
                 </a>
 

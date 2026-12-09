@@ -1,3 +1,29 @@
+<?php
+
+require __DIR__ . '/includes/bootstrap.php';
+
+$intent = $_GET['intent'] ?? '';
+
+if ($intent !== '') {
+    $id = (int) ($_GET['id'] ?? 0);
+    $target = intent_url($intent, $id);
+
+    if ($target === null) {
+        header('Location: ' . url('index.php'));
+        exit;
+    }
+
+    if (!is_logged_in()) {
+        set_auth_intent($intent, $id);
+        header('Location: ' . url('screen/auth/login-screen.php'));
+        exit;
+    }
+
+    header('Location: ' . $target);
+    exit;
+}
+
+?>
 <!DOCTYPE html>
 <html lang="id">
 
@@ -7,7 +33,7 @@
 
     <title>reClaim</title>
 
-    <link href="./src/output.css" rel="stylesheet">
+    <link href="<?= htmlspecialchars(asset('src/output.css')) ?>" rel="stylesheet">
 </head>
 
 <body>

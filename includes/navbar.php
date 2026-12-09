@@ -4,7 +4,7 @@
     <nav class="mx-auto flex h-20 max-w-7xl items-center justify-between px-5 sm:px-8">
 
         <!-- LOGO -->
-        <a href="./index.php"
+        <a href="<?= htmlspecialchars(url('index.php')) ?>"
            class="text-2xl font-extrabold tracking-tight">
             re<span class="text-[#F5C542]">Claim</span>.
         </a>
@@ -14,7 +14,7 @@
         <div class="hidden items-center gap-10 md:flex">
 
             <!-- BERANDA -->
-            <a href="./index.php"
+            <a href="<?= htmlspecialchars(url('index.php')) ?>"
                class="text-sm font-semibold text-white transition hover:text-[#F5C542]">
                 Beranda
             </a>
@@ -49,25 +49,25 @@
                         Kategori Barang
                     </p>
 
-                    <a href="./screen/catalog/catalog-screen.php?category=furniture"
+                    <a href="<?= htmlspecialchars(url('screen/catalog/catalog-screen.php')) ?>?category=furniture"
                        class="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-gray-300 transition hover:bg-white/10 hover:text-[#F5C542]">
                         <span>🪑</span>
                         Furniture
                     </a>
 
-                    <a href="./screen/catalog/catalog-screen.php?category=elektronik"
+                    <a href="<?= htmlspecialchars(url('screen/catalog/catalog-screen.php')) ?>?category=elektronik"
                        class="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-gray-300 transition hover:bg-white/10 hover:text-[#F5C542]">
                         <span>💻</span>
                         Elektronik
                     </a>
 
-                    <a href="./screen/catalog/catalog-screen.php?category=peralatan"
+                    <a href="<?= htmlspecialchars(url('screen/catalog/catalog-screen.php')) ?>?category=peralatan"
                        class="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-gray-300 transition hover:bg-white/10 hover:text-[#F5C542]">
                         <span>🛠️</span>
                         Peralatan
                     </a>
 
-                    <a href="./screen/catalog/catalog-screen.php?category=lainnya"
+                    <a href="<?= htmlspecialchars(url('screen/catalog/catalog-screen.php')) ?>?category=lainnya"
                        class="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-gray-300 transition hover:bg-white/10 hover:text-[#F5C542]">
                         <span>📦</span>
                         Lainnya
@@ -75,7 +75,7 @@
 
                     <div class="my-2 border-t border-gray-700"></div>
 
-                    <a href="./screen/catalog/catalog-screen.php"
+                    <a href="<?= htmlspecialchars(url('screen/catalog/catalog-screen.php')) ?>"
                        class="block rounded-lg px-3 py-3 text-sm font-semibold text-[#F5C542] transition hover:bg-white/10">
                         Lihat Semua Barang →
                     </a>
@@ -86,7 +86,7 @@
 
 
             <!-- BARANG KU -->
-            <a href="./screen/catalog/catalog-screen.php?filter=mine"
+            <a href="<?= htmlspecialchars(url('index.php?intent=mine')) ?>"
                class="text-sm font-semibold text-white transition hover:text-[#F5C542]">
                 Barang Ku
             </a>
@@ -94,24 +94,44 @@
         </div>
 
 
-        <!-- ACCOUNT AVATAR -->
-        <a href="./screen/account/account-screen.php"
-           aria-label="Account"
-           class="flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-white/10 transition hover:border-[#F5C542] hover:bg-[#F5C542] hover:text-[#090b0d]">
+        <!-- AKUN / TOMBOL MASUK -->
+        <?php if (is_logged_in()): ?>
 
-            <svg class="h-5 w-5"
-                 fill="none"
-                 stroke="currentColor"
-                 viewBox="0 0 24 24">
+            <a href="<?= htmlspecialchars(url('screen/account/account-screen.php')) ?>"
+               aria-label="Account"
+               class="flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-white/10 transition hover:border-[#F5C542] hover:bg-[#F5C542] hover:text-[#090b0d]">
 
-                <path stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="1.8"
-                      d="M20 21a8 8 0 0 0-16 0m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/>
+                <svg class="h-5 w-5"
+                     fill="none"
+                     stroke="currentColor"
+                     viewBox="0 0 24 24">
 
-            </svg>
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          stroke-width="1.8"
+                          d="M20 21a8 8 0 0 0-16 0m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/>
 
-        </a>
+                </svg>
+
+            </a>
+
+        <?php else: ?>
+
+            <div class="flex items-center gap-2">
+
+                <a href="<?= htmlspecialchars(url('screen/auth/login-screen.php')) ?>"
+                   class="inline-flex rounded-lg px-3 py-2.5 text-sm font-semibold text-white transition hover:text-[#F5C542] sm:px-4">
+                    Masuk
+                </a>
+
+                <a href="<?= htmlspecialchars(url('screen/auth/signin-screen.php')) ?>"
+                   class="inline-flex items-center rounded-lg bg-[#F5C542] px-4 py-2.5 text-sm font-bold text-[#090b0d] transition hover:bg-yellow-300">
+                    Daftar
+                </a>
+
+            </div>
+
+        <?php endif; ?>
 
 
         <!-- MOBILE MENU -->
@@ -149,7 +169,7 @@
             <!-- MOBILE DROPDOWN -->
             <div class="absolute right-0 top-full mt-4 w-64 rounded-xl border border-gray-700 bg-[#151719] p-3 shadow-xl">
 
-                <a href="./index.php"
+                <a href="<?= htmlspecialchars(url('index.php')) ?>"
                    class="block rounded-lg px-4 py-3 text-sm font-semibold text-white hover:bg-white/10">
                     Beranda
                 </a>
@@ -178,22 +198,22 @@
 
                     <div class="ml-3 border-l border-gray-700 pl-3">
 
-                        <a href="./screen/catalog/catalog-screen.php?category=furniture"
+                        <a href="<?= htmlspecialchars(url('screen/catalog/catalog-screen.php')) ?>?category=furniture"
                            class="block rounded-lg px-3 py-2 text-sm text-gray-400 hover:text-[#F5C542]">
                             Furniture
                         </a>
 
-                        <a href="./screen/catalog/catalog-screen.php?category=elektronik"
+                        <a href="<?= htmlspecialchars(url('screen/catalog/catalog-screen.php')) ?>?category=elektronik"
                            class="block rounded-lg px-3 py-2 text-sm text-gray-400 hover:text-[#F5C542]">
                             Elektronik
                         </a>
 
-                        <a href="./screen/catalog/catalog-screen.php?category=peralatan"
+                        <a href="<?= htmlspecialchars(url('screen/catalog/catalog-screen.php')) ?>?category=peralatan"
                            class="block rounded-lg px-3 py-2 text-sm text-gray-400 hover:text-[#F5C542]">
                             Peralatan
                         </a>
 
-                        <a href="./screen/catalog/catalog-screen.php?category=lainnya"
+                        <a href="<?= htmlspecialchars(url('screen/catalog/catalog-screen.php')) ?>?category=lainnya"
                            class="block rounded-lg px-3 py-2 text-sm text-gray-400 hover:text-[#F5C542]">
                             Lainnya
                         </a>
@@ -203,7 +223,7 @@
                 </details>
 
 
-                <a href="./screen/catalog/catalog-screen.php?filter=mine"
+                <a href="<?= htmlspecialchars(url('index.php?intent=mine')) ?>"
                    class="block rounded-lg px-4 py-3 text-sm font-semibold text-white hover:bg-white/10">
                     Barang Ku
                 </a>
@@ -211,11 +231,31 @@
 
                 <div class="my-2 border-t border-gray-700"></div>
 
+                <?php if (is_logged_in()): ?>
 
-                <a href="./screen/account/account-screen.php"
-                   class="block rounded-lg px-4 py-3 text-sm font-semibold text-[#F5C542] hover:bg-white/10">
-                    Account
-                </a>
+                    <a href="<?= htmlspecialchars(url('screen/account/account-screen.php')) ?>"
+                       class="block rounded-lg px-4 py-3 text-sm font-semibold text-[#F5C542] hover:bg-white/10">
+                        Account
+                    </a>
+
+                    <a href="<?= htmlspecialchars(url('screen/auth/logout.php')) ?>"
+                       class="block rounded-lg px-4 py-3 text-sm font-semibold text-rose-300 hover:bg-white/10">
+                        Keluar
+                    </a>
+
+                <?php else: ?>
+
+                    <a href="<?= htmlspecialchars(url('screen/auth/login-screen.php')) ?>"
+                       class="block rounded-lg px-4 py-3 text-sm font-semibold text-[#F5C542] hover:bg-white/10">
+                        Masuk
+                    </a>
+
+                    <a href="<?= htmlspecialchars(url('screen/auth/signin-screen.php')) ?>"
+                       class="block rounded-lg px-4 py-3 text-sm font-semibold text-white hover:bg-white/10">
+                        Daftar
+                    </a>
+
+                <?php endif; ?>
 
             </div>
 
