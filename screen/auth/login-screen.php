@@ -1,6 +1,8 @@
 <?php
 
 require __DIR__ . '/../../includes/bootstrap.php';
+include __DIR__ . '/../../routes/conect.php';
+include __DIR__ . '/../../routes/proses_register.php';
 
 if (isset($_GET['next'])) {
     set_auth_intent($_GET['next'], (int) ($_GET['id'] ?? 0));
