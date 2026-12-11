@@ -1,34 +1,62 @@
 <?php
 
 require __DIR__ . '/../../includes/bootstrap.php';
+require_once __DIR__ . '/../../routes/conect.php';
 
-$email = $_SESSION['pending_email'] ?? current_user()['email'] ?? '';
+$email = $_SESSION['pending_email'] ?? '';
+
+// Hanya boleh masuk kalau email sudah terverifikasi di database
+$user = null;
+if ($email !== '') {
+    $stmt = $db->prepare('SELECT id, role FROM users WHERE email = ? AND email_verified_at IS NOT NULL LIMIT 1');
+    $stmt->execute([$email]);
+    $user = $stmt->fetch(PDO::FETCH_ASSOC);
+}
+if (!$user) {
+    header('Location: ' . url('screen/auth/signin-screen.php'));
+    exit;
+}
 
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $nama = trim($_POST['nama'] ?? '');
-    $umur = trim($_POST['umur'] ?? '');
-    $profesi = trim($_POST['profesi'] ?? '');
+    $nama    = trim($_POST['nama'] ?? '');
+    $umur    = filter_var($_POST['umur'] ?? '', FILTER_VALIDATE_INT);
     $telepon = trim($_POST['telepon'] ?? '');
-    $alamatKtp = trim($_POST['alamat_ktp'] ?? '');
-    $alamatDomisili = trim($_POST['alamat_domisili'] ?? '');
+    $alamat  = trim($_POST['alamat'] ?? '');
 
-    if ($nama === '' || $umur === '' || $profesi === '' || $telepon === '' || $alamatKtp === '' || $alamatDomisili === '') {
+    if ($nama === '' || $umur === false || $telepon === '' || $alamat === '') {
         $error = 'Semua kolom wajib diisi.';
+    } elseif (mb_strlen($nama) > 30) {
+        $error = 'Nama maksimal 30 karakter.';
+    } elseif ($umur < 1 || $umur > 120) {
+        $error = 'Umur tidak valid.';
+    } elseif (!preg_match('/^[0-9+\- ]{8,20}$/', $telepon)) {
+        $error = 'Nomor telepon tidak valid.';
     } else {
-        $_SESSION['user'] = [
-            'email' => $email !== '' ? $email : 'example@mail.com',
-            'nama' => $nama,
-            'umur' => $umur,
-            'profesi' => $profesi,
-            'telepon' => $telepon,
-            'alamat_ktp' => $alamatKtp,
-            'alamat_domisili' => $alamatDomisili,
-        ];
-        unset($_SESSION['pending_email'], $_SESSION['email_verified'], $_SESSION['verify_email']);
-        header('Location: ' . auth_destination());
-        exit;
+        try {
+            $stmt = $db->prepare('UPDATE users SET name = ?, age = ?, contact = ?, address = ? WHERE id = ?');
+            $stmt->execute([$nama, $umur, $telepon, $alamat, $user['id']]);
+        } catch (PDOException $e) {
+            error_log($e->getMessage());
+            $error = 'Gagal menyimpan profil, coba lagi.';
+        }
+
+        if ($error === '') {
+            session_regenerate_id(true);
+            $_SESSION['user'] = [
+                'id'      => (int) $user['id'],
+                'email'   => $email,
+                'role'    => $user['role'],
+                'nama'    => $nama,
+                'umur'    => $umur,
+                'telepon' => $telepon,
+                'alamat'  => $alamat,
+            ];
+            unset($_SESSION['pending_email']);
+            header('Location: ' . auth_destination());
+            exit;
+        }
     }
 }
 
@@ -91,6 +119,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <input
               type="text"
               name="nama"
+              maxlength="30"
               placeholder="Nama lengkap"
               class="w-full pl-12 pr-4 py-3.5 bg-gray-100 rounded-xl text-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#2b7bb9] transition"
               required
@@ -104,6 +133,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <input
               type="number"
               name="umur"
+              min="1"
+              max="120"
               placeholder="Umur"
               class="w-full pl-12 pr-4 py-3.5 bg-gray-100 rounded-xl text-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#2b7bb9] transition"
               required
@@ -120,10 +151,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
               required
             >
               <option value="" disabled selected hidden>Profesi</option>
+              <option value="dosen" class="text-gray-700">Dosen</option>
               <option value="mahasiswa" class="text-gray-700">Mahasiswa</option>
               <option value="pekerja" class="text-gray-700">Pekerja / Karyawan</option>
-              <option value="wirausaha" class="text-gray-700">Wirausaha</option>
-              <option value="lainnya" class="text-gray-700">Lainnya</option>
             </select>
             <span class="absolute inset-y-0 right-0 flex items-center pr-4 pointer-events-none text-gray-700">
               <i class="fa-solid fa-chevron-down text-sm"></i>
@@ -137,6 +167,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <input
               type="tel"
               name="telepon"
+              maxlength="20"
               placeholder="Nomor telepon"
               class="w-full pl-12 pr-4 py-3.5 bg-gray-100 rounded-xl text-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#2b7bb9] transition"
               required
@@ -149,26 +180,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </span>
             <input
               type="text"
-              name="alamat_ktp"
-              placeholder="Alamat sesuai KTP"
+              name="alamat"
+              placeholder="Alamat Lengkap"
               class="w-full pl-12 pr-4 py-3.5 bg-gray-100 rounded-xl text-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#2b7bb9] transition"
               required
             />
           </div>
-
-          <div class="relative">
-            <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-gray-700">
-              <i class="fa-solid fa-house-chimney text-base"></i>
-            </span>
-            <input
-              type="text"
-              name="alamat_domisili"
-              placeholder="Alamat domisili sekarang"
-              class="w-full pl-12 pr-4 py-3.5 bg-gray-100 rounded-xl text-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#2b7bb9] transition"
-              required
-            />
-          </div>
-
           <button
             type="submit"
             class="w-full mt-4 bg-[#2b7bb9] hover:bg-[#236497] text-white font-semibold py-3.5 rounded-xl shadow-md transition duration-200 text-sm"

@@ -3,6 +3,7 @@
 require __DIR__ . '/../../includes/bootstrap.php';
 require_once __DIR__ . '/../../routes/conect.php';
 require_once __DIR__ . '/../../routes/proses_register.php';
+require_once __DIR__ . '/../../routes/verification.php';
 if (is_logged_in()) {
     header('Location: ' . auth_destination());
     exit;
@@ -29,19 +30,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Password minimal 6 karakter.';
     } elseif ($password !== $confirm) {
         $error = 'Konfirmasi password tidak sama.';
-    } else {
-    $error = register_user($db, $email, $password);
+        } else {
+        $error = register_user($db, $email, $password);
 
-    if ($error === '') {
-        $_SESSION['verify_email'] = $email;
-        $_SESSION['verify_code'] = '123456';
-        $_SESSION['verify_sent_at'] = time();
-        $_SESSION['pending_email'] = $email;
-        unset($_SESSION['email_verified']);
-        header('Location: ' . url('screen/auth/verification-screen.php'));
-        exit;
+        if ($error === '') {
+            $error = issue_verification_code($db, $email);
+        }
+
+        if ($error === '') {
+            $_SESSION['verify_email'] = $email;
+            header('Location: ' . url('screen/auth/verification-screen.php'));
+            exit;
+        }
     }
-}
 }
 
 ?>

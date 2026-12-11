@@ -1,18 +1,17 @@
 <?php
 
 require __DIR__ . '/../../includes/bootstrap.php';
+require_once __DIR__ . '/../../routes/conect.php';
+require_once __DIR__ . '/../../routes/verification.php';
 
-const CODE_LENGTH     = 6;
-const RESEND_COOLDOWN = 60;
+const CODE_LENGTH     = VERIFY_CODE_LENGTH;
+const RESEND_COOLDOWN = VERIFY_RESEND_COOLDOWN;
 
-$email = $_SESSION['verify_email'] ?? 'nama@email.com';
-
-$expectedCode = $_SESSION['verify_code'] ?? '123456';
-
-if (!isset($_SESSION['verify_sent_at'])) {
-    $_SESSION['verify_sent_at'] = time();
+$email = $_SESSION['verify_email'] ?? '';
+if ($email === '') {
+    header('Location: ' . url('screen/auth/signin-screen.php'));
+    exit;
 }
-
 
 function maskEmail(string $email): string
 {
@@ -27,40 +26,31 @@ $error   = '';
 $success = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-
     $action = $_POST['action'] ?? 'verify';
 
     if ($action === 'resend') {
-
-        $elapsed = time() - $_SESSION['verify_sent_at'];
-
-        if ($elapsed < RESEND_COOLDOWN) {
-            $error = 'Tunggu ' . (RESEND_COOLDOWN - $elapsed) . ' detik sebelum meminta kode baru.';
-        } else {
-
-            $_SESSION['verify_sent_at'] = time();
+        $error = issue_verification_code($db, $email);
+        if ($error === '') {
             $success = 'Kode baru sudah dikirim ke ' . maskEmail($email) . '.';
         }
-
     } else {
-
         $code = preg_replace('/\D/', '', $_POST['code'] ?? '');
 
         if (strlen($code) !== CODE_LENGTH) {
             $error = 'Masukkan ' . CODE_LENGTH . ' digit kode verifikasi.';
-        } elseif (!hash_equals($expectedCode, $code)) {
-            $error = 'Kode tidak cocok. Periksa email kamu dan coba lagi.';
         } else {
-            $_SESSION['email_verified'] = true;
-            unset($_SESSION['verify_code'], $_SESSION['verify_sent_at']);
-            $_SESSION['pending_email'] = $email;
-            header('Location: ' . url('screen/auth/complete-profile.php'));
-            exit;
+            $error = verify_email_code($db, $email, $code);
+            if ($error === '') {
+                $_SESSION['pending_email'] = $email;
+                unset($_SESSION['verify_email']);
+                header('Location: ' . url('screen/auth/complete-profile.php'));
+                exit;
+            }
         }
     }
 }
 
-$secondsLeft = max(0, RESEND_COOLDOWN - (time() - $_SESSION['verify_sent_at']));
+$secondsLeft = resend_seconds_left($db, $email);
 
 ?>
 <!DOCTYPE html>

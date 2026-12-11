@@ -1,16 +1,16 @@
 <?php
 
 require __DIR__ . '/../../includes/bootstrap.php';
-include __DIR__ . '/../../routes/conect.php';
-include __DIR__ . '/../../routes/proses_register.php';
+require_once __DIR__ . '/../../routes/conect.php';
+require_once __DIR__ . '/../../routes/verification.php';
 
 if (isset($_GET['next'])) {
     set_auth_intent($_GET['next'], (int) ($_GET['id'] ?? 0));
 }
 
+// Stub login Google (masih dummy, lihat catatan di bawah)
 if (($_GET['provider'] ?? '') === 'google' && !is_logged_in()) {
     $_SESSION['pending_email'] = 'google.user@gmail.com';
-    $_SESSION['email_verified'] = true;
     header('Location: ' . url('screen/auth/complete-profile.php'));
     exit;
 }
@@ -23,33 +23,87 @@ if (is_logged_in()) {
 $error = '';
 
 $intentHint = match ($_SESSION['auth_intent'] ?? '') {
-    'claim' => 'Masuk dulu untuk mengklaim barang ini.',
-    'share' => 'Masuk dulu untuk mulai membagikan barang.',
-    'mine' => 'Masuk dulu untuk melihat barangmu.',
+    'claim'   => 'Masuk dulu untuk mengklaim barang ini.',
+    'share'   => 'Masuk dulu untuk mulai membagikan barang.',
+    'mine'    => 'Masuk dulu untuk melihat barangmu.',
     'account' => 'Masuk dulu untuk membuka akunmu.',
-    default => '',
+    default   => '',
 };
 
+const LOGIN_MAX_FAILS   = 5;
+const LOGIN_LOCK_SECOND = 60;
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $email = trim($_POST['email'] ?? '');
+    $email    = trim($_POST['email'] ?? '');
     $password = $_POST['password'] ?? '';
 
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    // Pembatasan percobaan login (per sesi browser)
+    $fails = $_SESSION['login_fails'] ?? 0;
+    $lastFail = $_SESSION['login_last_fail'] ?? 0;
+    if ($fails >= LOGIN_MAX_FAILS && (time() - $lastFail) < LOGIN_LOCK_SECOND) {
+        $error = 'Terlalu banyak percobaan. Coba lagi dalam ' . (LOGIN_LOCK_SECOND - (time() - $lastFail)) . ' detik.';
+    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $error = 'Masukkan email yang valid.';
-    } elseif (strlen($password) < 6) {
-        $error = 'Password minimal 6 karakter.';
+    } elseif ($password === '') {
+        $error = 'Masukkan password.';
     } else {
-        $_SESSION['user'] = [
-            'email' => $email,
-            'nama' => strstr($email, '@', true) ?: $email,
-            'umur' => '',
-            'profesi' => '',
-            'telepon' => '',
-            'alamat_ktp' => '',
-            'alamat_domisili' => '',
-        ];
-        header('Location: ' . auth_destination());
-        exit;
+        try {
+            $stmt = $db->prepare('SELECT * FROM users WHERE email = ? AND deleted_at IS NULL LIMIT 1');
+            $stmt->execute([$email]);
+            $data = $stmt->fetch(PDO::FETCH_ASSOC);
+        } catch (PDOException $e) {
+            error_log($e->getMessage());
+            $data = false;
+            $error = 'Terjadi kesalahan, silakan coba lagi.';
+        }
+
+        if ($error === '') {
+            // Tetap jalankan password_verify walau user tidak ada,
+            // supaya waktu respons tidak membocorkan email mana yang terdaftar
+            $hash = $data['password_hash'] ?? '$2y$10$usesomesillystringforsalt.invalidhashinvalidhashinvalidhash';
+            $ok = password_verify($password, $hash) && $data;
+
+            if (!$ok) {
+                $_SESSION['login_fails'] = $fails + 1;
+                $_SESSION['login_last_fail'] = time();
+                $error = 'Email atau password salah.';
+            } elseif ($data['email_verified_at'] === null) {
+                // Akun belum diverifikasi: kirim kode baru lalu arahkan ke halaman verifikasi
+                unset($_SESSION['login_fails'], $_SESSION['login_last_fail']);
+                issue_verification_code($db, $email); // kalau kena cooldown, halaman verifikasi tetap tampil
+                $_SESSION['verify_email'] = $email;
+                header('Location: ' . url('screen/auth/verification-screen.php'));
+                exit;
+            } elseif ($data['name'] === null || $data['name'] === '') {
+                // Sudah verifikasi tapi profil belum dilengkapi
+                unset($_SESSION['login_fails'], $_SESSION['login_last_fail']);
+                $_SESSION['pending_email'] = $email;
+                header('Location: ' . url('screen/auth/complete-profile.php'));
+                exit;
+            } else {
+                // Login berhasil
+                if (password_needs_rehash($data['password_hash'], PASSWORD_DEFAULT)) {
+                    $db->prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+                       ->execute([password_hash($password, PASSWORD_DEFAULT), $data['id']]);
+                }
+
+                session_regenerate_id(true);
+                unset($_SESSION['login_fails'], $_SESSION['login_last_fail']);
+
+                $_SESSION['user'] = [
+                    'id'      => (int) $data['id'],
+                    'email'   => $data['email'],
+                    'role'    => $data['role'],
+                    'nama'    => $data['name'],
+                    'umur'    => $data['age'],
+                    'telepon' => $data['contact'],
+                    'alamat'  => $data['address'],
+                ];
+
+                header('Location: ' . auth_destination());
+                exit;
+            }
+        }
     }
 }
 

@@ -1,22 +1,28 @@
 <?php
-// File ini hanya berisi fungsi. Tidak ada session_start, redirect, atau logika POST.
-
 function register_user(PDO $db, string $email, string $password): string
 {
-    // Cek email sudah terdaftar atau belum
-    $stmt = $db->prepare('SELECT id FROM users WHERE email = ? LIMIT 1');
+    $stmt = $db->prepare('SELECT id, email_verified_at FROM users WHERE email = ? LIMIT 1');
     $stmt->execute([$email]);
-    if ($stmt->fetch()) {
+    $existing = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if ($existing && $existing['email_verified_at'] !== null) {
         return 'Email sudah dipakai, silakan gunakan yang lain.';
     }
 
+    $hash = password_hash($password, PASSWORD_DEFAULT);
+
     try {
-        $stmt = $db->prepare('INSERT INTO users (email, password_hash) VALUES (?, ?)');
-        $stmt->execute([$email, password_hash($password, PASSWORD_DEFAULT)]);
+        if ($existing) {
+            $db->prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+               ->execute([$hash, $existing['id']]);
+        } else {
+            $db->prepare('INSERT INTO users (email, password_hash) VALUES (?, ?)')
+               ->execute([$email, $hash]);
+        }
     } catch (PDOException $e) {
-        error_log($e->getMessage()); // detail error masuk log, bukan ke pengguna
+        error_log($e->getMessage());
         return 'Pendaftaran gagal, coba lagi.';
     }
 
-    return ''; // kosong = sukses
+    return '';
 }
