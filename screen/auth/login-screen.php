@@ -193,7 +193,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
       <div class="hidden lg:flex lg:flex-col lg:items-center lg:gap-1">
         <p class="text-lg font-medium">Selamat Datang di</p>
-        <p class="text-[3.2rem] font-bold leading-[1.1] tracking-tight text-[#2878b8]" aria-label="reclaim">reclaim</p>
+        <p class="my-1 mb-2 flex items-center justify-center
+          text-[2.4rem] font-bold leading-[1.1]
+          tracking-tight text-[#2776B6] md:text-[3.2rem]"
+          aria-label="reclaim">
+          <span aria-hidden="true">re</span>
+          <img
+              src="<?= htmlspecialchars(url('src/img/logo-reclaim.png')) ?>"
+                alt=""
+                class="mx-0.5 h-[0.8em] w-auto object-contain"
+                aria-hidden="true">
+              <span aria-hidden="true">laim</span>
+
+        </p>
         <p class="mt-1 max-w-[340px] text-[0.8rem] text-neutral-800">Lanjut dengan Email dan Password atau masuk menggunakan Google</p>
       </div>
 
