@@ -1,9 +1,17 @@
 <?php
 
-require_once __DIR__ . '/../../includes/products.php';
+require_once __DIR__ . '/../../routes/conect.php';
+require_once __DIR__ . '/../../routes/proses_item.php';
 
-$products = catalog_products();
-$recent   = array_slice($products, 0, 4);   // 4 produk untuk "Recently Added"
+$products = [];
+if (isset($db)) {
+    try {
+        $products = list_items($db);
+    } catch (Throwable $e) {
+        error_log($e->getMessage());
+    }
+}
+$recent = array_slice($products, 0, 4);   // 4 produk untuk "Recently Added"
 
 // [label, nilai ?category=, emoji] -> sesuaikan dengan kategori di database kamu
 $categories = [
@@ -23,10 +31,13 @@ if (!function_exists('product_card')) {
     function product_card(array $product, bool $favorite = false): void
     {
         $name   = htmlspecialchars($product['name']);
-        $desc   = htmlspecialchars($product['description'] ?? 'Barang ini masih dalam kondisi bagus dan dapat dijadikan barang refurbish');
-        $detail = htmlspecialchars(url('screen/catalog/catalog-screen.php?id=' . $product['id']));
+        $descText = ($product['description'] ?? '') !== ''
+            ? $product['description']
+            : 'Barang ini masih dalam kondisi bagus dan dapat dijadikan barang refurbish';
+        $desc   = htmlspecialchars($descText);
+        $detail = htmlspecialchars(url('screen/catalog/detail-screen.php?id=' . $product['id']));
         $claim  = htmlspecialchars(url('index.php?intent=claim&id=' . $product['id']));
-        $img    = htmlspecialchars(asset('public/assets/images/meja-kayu-jati.svg'));
+        $img    = htmlspecialchars(item_image($product['picture'] ?? null));
         ?>
         <article class="group relative flex flex-col rounded-lg bg-neutral-100 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-lg">
 
@@ -102,6 +113,11 @@ if (!function_exists('product_card')) {
         </div>
 
         <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            <?php if ($recent === []): ?>
+                <p class="col-span-full rounded-lg bg-white px-4 py-8 text-center text-sm text-neutral-500">
+                    Belum ada barang yang dibagikan.
+                </p>
+            <?php endif; ?>
             <?php foreach ($recent as $product): ?>
                 <?php product_card($product); ?>
             <?php endforeach; ?>
@@ -132,6 +148,11 @@ if (!function_exists('product_card')) {
 <!-- DAFTAR PRODUK -->
 <section id="produk" class="px-6 py-14">
     <div class="mx-auto grid max-w-6xl grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        <?php if ($products === []): ?>
+            <p class="col-span-full rounded-lg bg-neutral-100 px-4 py-8 text-center text-sm text-neutral-500">
+                Belum ada barang yang dibagikan.
+            </p>
+        <?php endif; ?>
         <?php foreach ($products as $product): ?>
             <?php product_card($product, true); ?>
         <?php endforeach; ?>

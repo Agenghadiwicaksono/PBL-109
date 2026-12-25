@@ -1,10 +1,49 @@
 <?php
 
 require __DIR__ . '/../../includes/bootstrap.php';
+require_once __DIR__ . '/../../routes/conect.php';
+require_once __DIR__ . '/../../routes/proses_profile.php';
 require_login('account');
 
-$user = current_user();
-$claims = $_SESSION['claims'] ?? [];
+$sessionUser = current_user();
+
+$stmt = $db->prepare('SELECT id, name, email, role, contact, age, address FROM users WHERE id = ? AND deleted_at IS NULL LIMIT 1');
+$stmt->execute([(int) $sessionUser['id']]);
+$profile = $stmt->fetch(PDO::FETCH_ASSOC);
+
+if (!$profile) {
+    header('Location: ' . url('screen/auth/logout.php'));
+    exit;
+}
+
+$success = '';
+$error = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $error = update_profile($db, (int) $profile['id'], $_POST);
+
+    if ($error === '') {
+        $profile['name']    = trim($_POST['name'] ?? '');
+        $profile['age']     = (int) ($_POST['age'] ?? 0);
+        $profile['contact'] = trim($_POST['contact'] ?? '');
+        $profile['address'] = trim($_POST['address'] ?? '');
+
+        $_SESSION['user']['nama']    = $profile['name'];
+        $_SESSION['user']['umur']    = $profile['age'];
+        $_SESSION['user']['telepon'] = $profile['contact'];
+        $_SESSION['user']['alamat']  = $profile['address'];
+
+        $success = 'Profil berhasil diperbarui.';
+    } else {
+        $profile['name']    = trim($_POST['name'] ?? '');
+        $profile['age']     = trim($_POST['age'] ?? '');
+        $profile['contact'] = trim($_POST['contact'] ?? '');
+        $profile['address'] = trim($_POST['address'] ?? '');
+    }
+}
+
+$displayName = ($profile['name'] ?? '') !== '' ? $profile['name'] : $profile['email'];
+$initial = mb_strtoupper(mb_substr($displayName, 0, 1));
 
 ?>
 <!DOCTYPE html>
@@ -21,8 +60,7 @@ $claims = $_SESSION['claims'] ?? [];
 
     <main class="min-h-screen bg-[#ececec] pt-20">
 
-
-        <!-- Pengaturan akun (frontend saja) -->
+        <!-- Pengaturan akun -->
         <div>
       <!-- Frame -->
       <div class="flex min-h-[calc(100vh-5rem)] w-full flex-col md:flex-row">
@@ -30,9 +68,10 @@ $claims = $_SESSION['claims'] ?? [];
         <!-- Sidebar kiri -->
         <aside class="flex w-full shrink-0 flex-col border-b border-gray-200 bg-[#f7f7f7] md:w-72 md:border-b-0 md:border-r">
           <div class="flex flex-col items-center justify-center p-6">
-            <img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=300&auto=format&fit=crop"
-                 alt="Asep Kuli" class="h-24 w-24 rounded-full object-cover shadow-sm">
-            <h2 class="mt-3 text-base font-semibold text-gray-700">Asep Kuli</h2>
+            <div class="flex h-24 w-24 items-center justify-center rounded-full bg-[#075d65] text-3xl font-bold text-white shadow-sm"
+                 aria-hidden="true"><?= htmlspecialchars($initial) ?></div>
+            <h2 class="mt-3 text-base font-semibold text-gray-700"><?= htmlspecialchars($displayName) ?></h2>
+            <p class="text-xs text-gray-500"><?= htmlspecialchars($profile['email']) ?></p>
           </div>
 
           <nav class="flex divide-x divide-gray-200 overflow-x-auto border-t border-gray-200 text-sm text-gray-600 md:flex-col md:divide-x-0 md:divide-y md:overflow-visible">
@@ -54,53 +93,49 @@ $claims = $_SESSION['claims'] ?? [];
               Account<br>Setting
             </h1>
 
-            <form action="#" method="POST" class="space-y-4">
+            <?php if ($error !== ''): ?>
+              <p role="alert" class="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700"><?= htmlspecialchars($error) ?></p>
+            <?php endif; ?>
+            <?php if ($success !== ''): ?>
+              <p role="status" class="mb-4 rounded-xl bg-teal-50 px-4 py-3 text-sm text-teal-800"><?= htmlspecialchars($success) ?></p>
+            <?php endif; ?>
+
+            <form action="" method="POST" class="space-y-4">
               <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 
                 <label class="flex items-center rounded-xl border border-white/70 bg-[#f6f6f6] px-4 py-3 shadow-sm focus-within:ring-2 focus-within:ring-[#075d65]">
                   <i class="fa-regular fa-user mr-3 w-5 text-center text-gray-800"></i>
                   <span class="mr-3 h-6 w-px bg-gray-300"></span>
-                  <input type="text" value="Asep" placeholder="First name" class="w-full bg-transparent text-sm text-gray-700 focus:outline-none">
+                  <input type="text" name="name" maxlength="30" required value="<?= htmlspecialchars((string) $profile['name']) ?>" placeholder="Nama lengkap" class="w-full bg-transparent text-sm text-gray-700 focus:outline-none">
                 </label>
 
-                <label class="flex items-center rounded-xl border border-white/70 bg-[#f6f6f6] px-4 py-3 shadow-sm focus-within:ring-2 focus-within:ring-[#075d65]">
-                  <input type="text" value="Kuli" placeholder="Last name" class="w-full bg-transparent text-sm text-gray-700 focus:outline-none">
-                </label>
-
-                <label class="flex items-center rounded-xl border border-white/70 bg-[#f6f6f6] px-4 py-3 shadow-sm focus-within:ring-2 focus-within:ring-[#075d65]">
+                <label class="flex items-center rounded-xl border border-white/70 bg-[#f6f6f6] px-4 py-3 shadow-sm">
                   <i class="fa-regular fa-envelope mr-3 w-5 text-center text-gray-800"></i>
                   <span class="mr-3 h-6 w-px bg-gray-300"></span>
-                  <input type="email" value="khasatinggi170cm@gmail.com" placeholder="Email" class="w-full bg-transparent text-sm text-gray-700 focus:outline-none">
+                  <input type="email" value="<?= htmlspecialchars($profile['email']) ?>" placeholder="Email" readonly title="Email tidak dapat diubah" class="w-full cursor-not-allowed bg-transparent text-sm text-gray-500 focus:outline-none">
                 </label>
 
                 <label class="flex items-center rounded-xl border border-white/70 bg-[#f6f6f6] px-4 py-3 shadow-sm focus-within:ring-2 focus-within:ring-[#075d65]">
-                  <i class="fa-solid fa-graduation-cap mr-3 w-5 text-center text-gray-800"></i>
+                  <i class="fa-solid fa-calendar-days mr-3 w-5 text-center text-gray-800"></i>
                   <span class="mr-3 h-6 w-px bg-gray-300"></span>
-                  <input type="text" placeholder="Pendidikan / Education" class="w-full bg-transparent text-sm text-gray-700 focus:outline-none">
+                  <input type="number" name="age" min="1" max="120" required value="<?= htmlspecialchars((string) $profile['age']) ?>" placeholder="Umur" class="w-full bg-transparent text-sm text-gray-700 focus:outline-none">
                 </label>
 
                 <label class="flex items-center rounded-xl border border-white/70 bg-[#f6f6f6] px-4 py-3 shadow-sm focus-within:ring-2 focus-within:ring-[#075d65]">
                   <i class="fa-solid fa-mobile-screen-button mr-3 w-5 text-center text-gray-800"></i>
                   <span class="mr-3 h-6 w-px bg-gray-300"></span>
-                  <input type="tel" value="+62 867-6767-6767" placeholder="Nomor telepon" class="w-full bg-transparent text-sm text-gray-700 focus:outline-none">
+                  <input type="tel" name="contact" maxlength="20" required value="<?= htmlspecialchars((string) $profile['contact']) ?>" placeholder="Nomor telepon" class="w-full bg-transparent text-sm text-gray-700 focus:outline-none">
                 </label>
 
-                <div class="flex items-center rounded-xl border border-white/70 bg-[#f6f6f6] px-4 py-3 shadow-sm focus-within:ring-2 focus-within:ring-[#075d65]">
+                <label class="flex items-center rounded-xl border border-white/70 bg-[#f6f6f6] px-4 py-3 shadow-sm focus-within:ring-2 focus-within:ring-[#075d65] md:col-span-2">
                   <i class="fa-solid fa-location-dot mr-3 w-5 text-center text-gray-800"></i>
                   <span class="mr-3 h-6 w-px bg-gray-300"></span>
-                  <input type="text" placeholder="Location" class="w-full bg-transparent text-sm font-medium text-gray-700 placeholder:text-gray-600 focus:outline-none">
-                  <button type="button" class="ml-2 shrink-0 rounded-md bg-gray-200 px-3 py-1 text-[11px] font-semibold text-gray-800 transition hover:bg-gray-300">Change</button>
-                </div>
-              </div>
-
-              <div class="pt-1">
-                <label for="bio" class="mb-1.5 ml-1 block text-xs font-medium text-gray-600">Bio</label>
-                <textarea id="bio" rows="5"
-                  class="w-full resize-none rounded-2xl border border-white/70 bg-[#f6f6f6] p-4 text-sm leading-relaxed text-gray-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#075d65]">Gula, gula apa yang bukan gula? Gula aren’t yahahaha hayuk</textarea>
+                  <input type="text" name="address" required value="<?= htmlspecialchars((string) $profile['address']) ?>" placeholder="Alamat" class="w-full bg-transparent text-sm text-gray-700 focus:outline-none">
+                </label>
               </div>
 
               <div class="flex flex-wrap items-center justify-between gap-3 pt-3">
-                <button type="button" class="rounded-lg bg-[#075d65] px-5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#0b7b83]">Back</button>
+                <a href="<?= htmlspecialchars(url('index.php')) ?>" class="rounded-lg bg-[#075d65] px-5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#0b7b83]">Back</a>
                 <div class="flex items-center gap-3">
                   <button type="reset" class="rounded-lg bg-[#d6d6d6] px-5 py-2 text-xs font-semibold text-gray-700 transition hover:bg-[#c8c8c8]">Cancel</button>
                   <button type="submit" class="rounded-lg bg-[#075d65] px-5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#0b7b83]">Confirm</button>

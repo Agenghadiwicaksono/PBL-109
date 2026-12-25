@@ -1,7 +1,8 @@
 <?php
 
 require __DIR__ . '/../../includes/bootstrap.php';
-require __DIR__ . '/../../includes/products.php';
+require_once __DIR__ . '/../../routes/conect.php';
+require_once __DIR__ . '/../../routes/proses_item.php';
 
 // Ambil parameter URL (hanya menerima string)
 $param = static fn (string $key): string => is_string($_GET[$key] ?? null) ? $_GET[$key] : '';
@@ -15,6 +16,8 @@ $isMine = $filter === 'mine';
 
 if ($isMine) {
     require_login('mine');
+    header('Location: ' . url('screen/mine/mine-screen.php'));
+    exit;
 }
 
 if ($action === 'claim') {
@@ -23,9 +26,28 @@ if ($action === 'claim') {
 
 // Proses klaim
 $notice = '';
+$noticeIsError = false;
+
+// Proses hapus barang dari halaman Barang ku
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delete') {
+    require_login('mine');
+    $deleteId = (int) ($_POST['id'] ?? 0);
+    $deleteError = delete_item($db, $deleteId, (int) current_user()['id']);
+
+    $_SESSION['item_notice'] = $deleteError === '' ? 'Barang berhasil dihapus.' : $deleteError;
+    $_SESSION['item_notice_is_error'] = $deleteError !== '';
+    header('Location: ' . url('screen/catalog/catalog-screen.php?filter=mine'));
+    exit;
+}
+
+if (($_SESSION['item_notice'] ?? '') !== '') {
+    $notice = $_SESSION['item_notice'];
+    $noticeIsError = (bool) ($_SESSION['item_notice_is_error'] ?? false);
+    unset($_SESSION['item_notice'], $_SESSION['item_notice_is_error']);
+}
 
 if ($action === 'claim') {
-    $selected = $id > 0 ? find_product($id) : null;
+    $selected = $id > 0 ? find_item($db, $id) : null;
 
     if ($selected) {
         $_SESSION['claims'][$selected['id']] = $selected['name'];
@@ -43,17 +65,15 @@ $labels = [
 ];
 
 // Ambil dan saring barang
-$items = $isMine ? ($_SESSION['shared_items'] ?? []) : catalog_products();
-
-if (!$isMine && isset($labels[$category])) {
-    $items = array_filter($items, static fn (array $item): bool => $item['category'] === $category);
+try {
+    $filters = $isMine
+        ? ['user_id' => (int) current_user()['id']]
+        : ['category' => $category];
+    $items = list_items($db, $filters + ['q' => $search]);
+} catch (PDOException $e) {
+    error_log($e->getMessage());
+    $items = [];
 }
-
-if ($search !== '') {
-    $items = array_filter($items, static fn (array $item): bool => stripos($item['name'], $search) !== false);
-}
-
-$items = array_values($items);
 
 // Parameter yang dipertahankan saat pindah kategori atau mencari
 $baseQuery = array_filter($_GET, 'is_string');
@@ -93,7 +113,7 @@ $heart = '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentCo
         </p>
 
         <?php if ($notice !== ''): ?>
-            <p role="status" class="mt-6 rounded-xl bg-teal-50 px-4 py-3 text-sm text-teal-800"><?= htmlspecialchars($notice) ?></p>
+            <p role="status" class="mt-6 rounded-xl px-4 py-3 text-sm <?= $noticeIsError ? 'bg-red-50 text-red-700' : 'bg-teal-50 text-teal-800' ?>"><?= htmlspecialchars($notice) ?></p>
         <?php endif; ?>
 
         <form method="get" class="mt-6 max-w-sm">
@@ -137,20 +157,39 @@ $heart = '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentCo
                     $name = $item['name'];
                     $description = $item['description'] ?? '';
                     $itemId = (int) ($item['id'] ?? 0);
+                    $picture = $item['picture'] ?? '';
+                    $image = item_image($picture);
+                    $detailUrl = url('screen/catalog/detail-screen.php?id=' . $itemId);
                     ?>
                     <article class="relative flex flex-col rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
                         <button type="button" aria-label="Favorit" aria-pressed="false"
                                 class="favorite absolute right-2 top-2 rounded-full bg-white p-1 text-slate-400 hover:text-red-500">
                             <?= $heart ?>
                         </button>
-                        <img src="<?= htmlspecialchars(asset('public/assets/images/meja-kayu-jati.svg')) ?>"
-                             alt="<?= htmlspecialchars($name) ?>"
-                             class="aspect-square w-full rounded-lg bg-slate-50 object-contain">
-                        <h3 class="mt-2 text-xs font-bold sm:text-sm"><?= htmlspecialchars($name) ?></h3>
+                        <a href="<?= htmlspecialchars($detailUrl) ?>" class="block">
+                            <img src="<?= htmlspecialchars($image) ?>"
+                                 alt="<?= htmlspecialchars($name) ?>"
+                                 class="aspect-square w-full rounded-lg bg-slate-50 object-contain">
+                            <h3 class="mt-2 text-xs font-bold hover:underline sm:text-sm"><?= htmlspecialchars($name) ?></h3>
+                        </a>
                         <?php if ($description !== ''): ?>
                             <p class="mt-1 line-clamp-2 text-xs text-slate-500"><?= htmlspecialchars($description) ?></p>
                         <?php endif; ?>
-                        <?php if ($itemId > 0 && !$isMine): ?>
+                        <?php if ($isMine && $itemId > 0): ?>
+                            <div class="mt-auto flex gap-2 pt-3">
+                                <a href="<?= htmlspecialchars(url('screen/share/share-screen.php?edit=' . $itemId)) ?>"
+                                   class="flex min-h-10 flex-1 items-center justify-center rounded-lg bg-[#075d65] text-xs font-bold text-white hover:bg-[#0b7b83]">
+                                    Edit
+                                </a>
+                                <form method="post" class="flex-1" onsubmit="return confirm('Hapus barang ini?')">
+                                    <input type="hidden" name="action" value="delete">
+                                    <input type="hidden" name="id" value="<?= $itemId ?>">
+                                    <button type="submit" class="min-h-10 w-full rounded-lg bg-red-600 text-xs font-bold text-white hover:bg-red-700">
+                                        Hapus
+                                    </button>
+                                </form>
+                            </div>
+                        <?php elseif ($itemId > 0): ?>
                             <div class="mt-auto pt-3">
                                 <a href="<?= htmlspecialchars(url('index.php?intent=claim&id=' . $itemId)) ?>"
                                    class="flex min-h-10 items-center justify-center rounded-lg bg-[#075d65] text-xs font-bold text-white hover:bg-[#0b7b83]">

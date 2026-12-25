@@ -32,6 +32,16 @@ CREATE TABLE `category` (
   `name` varchar(50) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+--
+-- Dumping data for table `category`
+--
+
+INSERT INTO `category` (`name`) VALUES
+('Furniture'),
+('Elektronik'),
+('Peralatan'),
+('Lainnya');
+
 -- --------------------------------------------------------
 
 --
@@ -66,7 +76,7 @@ CREATE TABLE `items` (
   `weight` float DEFAULT NULL,
   `location` text NOT NULL,
   `description` text NOT NULL,
-  `status` enum('available','claimed','taken') NOT NULL DEFAULT 'available',
+  `status` enum('available','claimed','reserved','taken') NOT NULL DEFAULT 'available',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `updated_at` timestamp NULL DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL
@@ -94,15 +104,38 @@ CREATE TABLE `transaction` (
   `id` int(11) NOT NULL,
   `item_id` int(11) NOT NULL,
   `user_id` int(11) NOT NULL,
+  `claimer_name` varchar(100) NOT NULL DEFAULT '',
+  `claimer_contact` varchar(20) NOT NULL DEFAULT '',
+  `reason` text NOT NULL DEFAULT '',
   `helper_id` int(11) DEFAULT NULL,
-  `date_transaction` date NOT NULL,
-  `time_transaction` time NOT NULL,
+  `date_transaction` date DEFAULT NULL,
+  `time_transaction` time DEFAULT NULL,
+  `handover_location` text DEFAULT NULL,
   `delivery_support` tinyint(1) NOT NULL,
-  `notes` text NOT NULL,
+  `proof_path` varchar(255) DEFAULT NULL,
+  `proof_status` varchar(20) NOT NULL DEFAULT 'none',
+  `proof_declaration` tinyint(1) NOT NULL DEFAULT 0,
+  `revision_note` text DEFAULT NULL,
   `status` varchar(30) NOT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `updated_at` timestamp NULL DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `notifications`
+--
+
+CREATE TABLE `notifications` (
+  `id` int(11) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `claim_id` int(11) DEFAULT NULL,
+  `title` varchar(150) NOT NULL,
+  `message` text NOT NULL,
+  `is_read` tinyint(1) NOT NULL DEFAULT 0,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -241,3 +274,14 @@ COMMIT;
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
+
+--
+-- Indexes & constraints for table `notifications`
+--
+ALTER TABLE `notifications`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_notifications_user` (`user_id`, `is_read`),
+  ADD CONSTRAINT `fk_notifications_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+ALTER TABLE `notifications`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;

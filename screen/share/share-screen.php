@@ -1,26 +1,55 @@
 <?php
 
 require __DIR__ . '/../../includes/bootstrap.php';
+require_once __DIR__ . '/../../routes/conect.php';
+require_once __DIR__ . '/../../routes/proses_item.php';
 require_login('share');
 
+$editId = (int) ($_GET['edit'] ?? 0);
+if ($editId <= 0) {
+    header('Location: ' . url('screen/mine/mine-screen.php?tab=share'));
+    exit;
+}
+
+$categories = $db->query('SELECT id, name FROM category ORDER BY name')->fetchAll(PDO::FETCH_ASSOC);
+$conditions = ['Baru', 'Baik', 'Layak pakai', 'Rusak ringan'];
+
+$editing = find_owned_item($db, $editId, (int) current_user()['id']);
+if (!$editing) {
+    header('Location: ' . url('screen/mine/mine-screen.php'));
+    exit;
+}
+if ($editing['status'] !== 'available' || item_has_active_claim($db, $editId) || item_has_completed_claim($db, $editId)) {
+    $_SESSION['item_notice'] = 'Barang yang sudah diklaim tidak dapat diedit.';
+    $_SESSION['item_notice_is_error'] = true;
+    header('Location: ' . url('screen/mine/mine-screen.php'));
+    exit;
+}
+
+$form = [
+    'name'           => $editing['name'],
+    'category_id'    => (int) $editing['category_id'],
+    'item_condition' => $editing['item_condition'],
+    'location'       => $editing['location'],
+    'description'    => $editing['description'],
+    'width'          => $editing['width'] !== null ? (string) (float) $editing['width'] : '',
+    'height'         => $editing['height'] !== null ? (string) (float) $editing['height'] : '',
+    'length'         => $editing['length'] !== null ? (string) (float) $editing['length'] : '',
+    'weight'         => $editing['weight'] !== null ? (string) (float) $editing['weight'] : '',
+];
+$formError = '';
 $success = '';
-$error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $name = trim($_POST['name'] ?? '');
-    $category = trim($_POST['category'] ?? '');
-    $note = trim($_POST['note'] ?? '');
+    foreach (array_keys($form) as $key) {
+        $form[$key] = trim($_POST[$key] ?? '');
+    }
+    $form['category_id'] = (int) $form['category_id'];
 
-    if ($name === '' || $category === '') {
-        $error = 'Nama barang dan kategori wajib diisi.';
-    } else {
-        $_SESSION['shared_items'][] = [
-            'name' => $name,
-            'category' => $category,
-            'note' => $note,
-            'owner' => current_user()['email'] ?? '',
-        ];
-        $success = 'Barang berhasil dibagikan.';
+    $formError = update_item($db, $editId, (int) current_user()['id'], $form, $_FILES['photo'] ?? null);
+    if ($formError === '') {
+        $success = 'Perubahan berhasil disimpan.';
+        $editing = find_owned_item($db, $editId, (int) current_user()['id']);
     }
 }
 
@@ -30,46 +59,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Share Barang - reClaim</title>
+    <title>Edit Barang - reClaim</title>
     <link href="<?= htmlspecialchars(asset('src/output.css')) ?>" rel="stylesheet">
 </head>
 <body class="bg-slate-50 text-slate-900">
-    <?php include __DIR__ . '/../../includes/navbar.php'; ?>
+    <?php $activePage = 'barangku'; include __DIR__ . '/../../includes/navbar.php'; ?>
 
     <main class="mx-auto max-w-xl px-5 pb-16 pt-28">
-        <h1 class="text-3xl font-black text-[#075d65]">Share barang</h1>
-        <p class="mt-2 text-sm text-slate-600">Bagikan barang layak pakai supaya bisa diklaim orang lain.</p>
+        <h1 class="text-3xl font-black text-[#075d65]">Edit barang</h1>
+        <p class="mt-2 text-sm text-slate-600">Perbarui informasi barang yang sudah kamu bagikan.</p>
 
-        <?php if ($error): ?>
-            <p role="alert" class="mt-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700"><?= htmlspecialchars($error) ?></p>
-        <?php endif; ?>
-        <?php if ($success): ?>
-            <p role="status" class="mt-6 rounded-xl bg-teal-50 px-4 py-3 text-sm text-teal-800"><?= htmlspecialchars($success) ?></p>
+        <?php if ($success !== ''): ?>
+            <p role="status" class="mt-6 rounded-xl bg-teal-50 px-4 py-3 text-sm text-teal-800">
+                <?= htmlspecialchars($success) ?>
+                <a href="<?= htmlspecialchars(url('screen/mine/mine-screen.php')) ?>" class="ml-1 font-semibold underline">Lihat barangku</a>
+            </p>
         <?php endif; ?>
 
-        <form method="post" class="mt-8 space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <label class="block text-sm font-semibold">
-                Nama barang
-                <input name="name" required class="mt-2 w-full rounded-xl bg-slate-100 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#0b7b83]">
-            </label>
-            <label class="block text-sm font-semibold">
-                Kategori
-                <select name="category" required class="mt-2 w-full rounded-xl bg-slate-100 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#0b7b83]">
-                    <option value="">Pilih kategori</option>
-                    <option value="furniture">Furniture</option>
-                    <option value="elektronik">Elektronik</option>
-                    <option value="peralatan">Peralatan</option>
-                    <option value="lainnya">Lainnya</option>
-                </select>
-            </label>
-            <label class="block text-sm font-semibold">
-                Catatan
-                <textarea name="note" rows="4" class="mt-2 w-full rounded-xl bg-slate-100 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#0b7b83]"></textarea>
-            </label>
-            <button type="submit" class="w-full rounded-xl bg-[#075d65] py-3 text-sm font-bold text-white hover:bg-[#0b7b83]">
-                Bagikan
-            </button>
-        </form>
+        <?php
+        $formAction = null;
+        $submitLabel = 'Simpan perubahan';
+        $editingPictures = item_pictures($db, $editId);
+        $cancelUrl = url('screen/mine/mine-screen.php');
+        include __DIR__ . '/item-form.php';
+        ?>
     </main>
 
     <?php include __DIR__ . '/../../includes/footer.php'; ?>

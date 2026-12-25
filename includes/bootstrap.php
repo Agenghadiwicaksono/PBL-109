@@ -56,10 +56,10 @@ function is_logged_in(): bool
 function intent_url(string $intent, int $id = 0): ?string
 {
     return match ($intent) {
-        'share' => url('screen/share/share-screen.php'),
-        'claim' => url('screen/catalog/catalog-screen.php?action=claim' . ($id > 0 ? '&id=' . $id : '')),
+        'share' => url('screen/mine/mine-screen.php?tab=share'),
+        'claim' => url('screen/catalog/claim-screen.php' . ($id > 0 ? '?id=' . $id : '')),
         'account' => url('screen/account/account-screen.php'),
-        'mine' => url('screen/catalog/catalog-screen.php?filter=mine'),
+        'mine' => url('screen/mine/mine-screen.php'),
         'home', '' => url('index.php'),
         default => null,
     };

@@ -3,6 +3,25 @@
 
 // Deteksi menu aktif otomatis dari alamat halaman (bisa ditimpa: $activePage = 'katalog';)
 $path = $_SERVER['SCRIPT_NAME'];
+
+// Jumlah notifikasi belum dibaca (badge di menu Barang Ku)
+$navNotificationCount = 0;
+if (is_logged_in()) {
+    try {
+        if (!isset($db)) {
+            require_once __DIR__ . '/../routes/conect.php';
+        }
+        if (isset($db)) {
+            require_once __DIR__ . '/../routes/proses_claim.php';
+            $navNotificationCount = unread_notification_count($db, (int) current_user()['id']);
+        }
+    } catch (Throwable $e) {
+        $navNotificationCount = 0;
+    }
+}
+$navNotificationBadge = $navNotificationCount > 0
+    ? '<span class="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">' . $navNotificationCount . '</span>'
+    : '';
 $activePage = $activePage ?? match (true) {
     ($_GET['intent'] ?? '') === 'mine' => 'barangku',
     str_contains($path, '/catalog/')   => 'katalog',
@@ -85,7 +104,7 @@ $menuKategori = [
                 </div>
             </details>
 
-            <a href="<?= htmlspecialchars(url('index.php?intent=mine')) ?>" class="<?= $navLink('barangku') ?>">Barang Ku</a>
+            <a href="<?= htmlspecialchars(url('index.php?intent=mine')) ?>" class="<?= $navLink('barangku') ?>">Barang Ku<?= $navNotificationBadge ?></a>
         </div>
 
 
@@ -160,7 +179,7 @@ $menuKategori = [
                         </div>
                     </details>
 
-                    <a href="<?= htmlspecialchars(url('index.php?intent=mine')) ?>" class="block rounded-lg px-4 py-3 text-sm font-semibold hover:bg-neutral-100">Barang Ku</a>
+                    <a href="<?= htmlspecialchars(url('index.php?intent=mine')) ?>" class="block rounded-lg px-4 py-3 text-sm font-semibold hover:bg-neutral-100">Barang Ku<?= $navNotificationBadge ?></a>
 
                     <div class="my-2 border-t border-neutral-200"></div>
 
