@@ -1,52 +1,107 @@
 <?php
 require __DIR__ . '/../../includes/bootstrap.php';
+require_once __DIR__ . '/../../routes/conect.php';
+require_once __DIR__ . '/../../routes/proses_claim.php';
 
+// Halaman ini memuat data pribadi dan bisa mengubah data, jadi hanya untuk admin.
+if (!is_logged_in()) {
+    header('Location: ' . url('screen/auth/login-screen.php'));
+    exit;
+}
+if ((current_user()['role'] ?? '') !== 'admin') {
+    http_response_code(403);
+    exit('Halaman ini hanya untuk admin.');
+}
+
+date_default_timezone_set('Asia/Jakarta');
 $adminActive = 'pengangkutan';
+$_SESSION['csrf_pengangkutan'] ??= bin2hex(random_bytes(16));
+$csrf = $_SESSION['csrf_pengangkutan'];
 
-$perPage = 12;
-$page    = max(1, (int) ($_GET['page'] ?? 1));
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $claimId  = (int) ($_POST['claim_id'] ?? 0);
+    $decision = ['terima' => 'accepted', 'tolak' => 'rejected'][$_POST['action'] ?? ''] ?? null;
+    $result   = 'Aksi tidak valid, muat ulang halaman lalu coba lagi.';
 
+    if ($decision !== null && hash_equals($csrf, (string) ($_POST['csrf'] ?? ''))) {
+        try {
+            $db->beginTransaction();
+            $claim = lock_claim($db, $claimId);
+            $stmt = $db->prepare('SELECT delivery_support, delivery_status, helper_id FROM `transaction` WHERE id = ?');
+            $stmt->execute([$claimId]);
+            $delivery = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$claim || (int) $delivery['delivery_support'] !== 1 || $delivery['delivery_status'] !== 'pending'
+                || !in_array($claim['status'], ['approved', 'scheduled'], true)) {
+                $db->rollBack();
+                $result = 'Request ini sudah diproses atau tidak tersedia.';
+            } else {
+                $helperId = $delivery['helper_id'];
+                if ($decision === 'rejected') {
+                    $helperId = null;
+                } elseif ($helperId === null) {
+                    // Petugas pertama yang tersedia (status = 1). Jika tidak ada, tetap diterima tanpa petugas.
+                    $found = $db->query('SELECT id FROM helper WHERE status = 1 AND deleted_at IS NULL ORDER BY id LIMIT 1')->fetchColumn();
+                    $helperId = $found === false ? null : (int) $found;
+                }
+                $db->prepare('UPDATE `transaction` SET delivery_status = ?, helper_id = ?, updated_at = NOW() WHERE id = ?')
+                   ->execute([$decision, $helperId, $claimId]);
+                notify(
+                    $db,
+                    (int) $claim['user_id'],
+                    $claimId,
+                    $decision === 'accepted' ? 'Pengangkutan diterima' : 'Pengangkutan ditolak',
+                    'Request pengangkutan "' . $claim['item_name'] . '" '
+                        . ($decision === 'accepted' ? 'diterima Satuan Umum.' : 'ditolak Satuan Umum. Atur pengambilan barang secara mandiri.')
+                );
+                $db->commit();
+                $result = '';
+            }
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            error_log($e->getMessage());
+            $result = 'Gagal memproses request, coba lagi.';
+        }
+    }
+
+    $_SESSION['pengangkutan_notice'] = [$result === '' ? 'Request berhasil diproses.' : $result, $result !== ''];
+    header('Location: ' . url('screen/admin/pengangkutan-screen.php?page=' . max(1, (int) ($_GET['page'] ?? 1))));
+    exit;
+}
+
+[$notice, $noticeIsError] = $_SESSION['pengangkutan_notice'] ?? ['', false];
+unset($_SESSION['pengangkutan_notice']);
+
+$perPage = 10;
+$page = max(1, (int) ($_GET['page'] ?? 1));
 $requests = [];
-$total    = 0;
-$offset   = 0;
-$pesan    = '';
+$total = $offset = $selesaiHariIni = $totalSelesai = 0;
+$loadError = false;
 
 try {
-    // Pakai koneksi dari bootstrap.php jika ada, jika tidak pakai setelan bawaan XAMPP
-    $db = (isset($pdo) && $pdo instanceof PDO)
-        ? $pdo
-        : new PDO('mysql:host=127.0.0.1;dbname=reclaim;charset=utf8mb4', 'root', '');
-    $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    // To do = minta diantar, klaim sudah disetujui pemilik, belum ditolak, barang belum diterima.
+    $from = 'FROM `transaction` t
+             JOIN items i         ON i.id = t.item_id
+             LEFT JOIN category c ON c.id = i.category_id
+             LEFT JOIN helper h   ON h.id = t.helper_id
+             WHERE t.delivery_support = 1
+               AND t.delivery_status <> \'rejected\'
+               AND t.status IN (\'approved\', \'scheduled\')
+               AND t.deleted_at IS NULL
+               AND i.deleted_at IS NULL';
 
-    // Request pengangkutan = minta diantar, belum punya petugas, belum dihapus
-    // Pemberi = pemilik barang (items.user_id), Penerima = claimer di transaction
-    $from_sql = 'FROM `transaction` t
-                 JOIN items i         ON i.id = t.item_id
-                 LEFT JOIN category c ON c.id = i.category_id
-                 LEFT JOIN users u    ON u.id = i.user_id
-                 WHERE t.delivery_support = 1
-                   AND t.helper_id IS NULL
-                   AND t.deleted_at IS NULL
-                   AND i.deleted_at IS NULL';
-
-    $total  = (int) $db->query("SELECT COUNT(*) $from_sql")->fetchColumn();
+    $total  = (int) $db->query("SELECT COUNT(*) $from")->fetchColumn();
     $page   = min($page, max(1, (int) ceil($total / $perPage)));
     $offset = ($page - 1) * $perPage;
 
-    // foto_barang menunggu struktur tabel picture
     $stmt = $db->prepare(
-        "SELECT t.id,
-                NULL AS foto_barang,
-                i.name AS nama_barang,
-                c.name AS kategori,
-                u.name AS nama_pemberi,
-                u.contact AS hp_pemberi,
-                t.claimer_name AS nama_penerima,
-                t.claimer_contact AS hp_penerima,
-                i.location AS asal,
-                t.handover_location AS tujuan,
-                t.date_transaction AS tanggal_pengambilan
-         $from_sql
+        "SELECT t.id, t.delivery_status, t.date_transaction, t.time_transaction, t.handover_location,
+                i.name AS item_name, i.location, c.name AS category_name,
+                h.name AS helper_name, h.contact AS helper_contact,
+                (SELECT p.path FROM picture p WHERE p.item_id = i.id ORDER BY p.id LIMIT 1) AS picture
+         $from
          ORDER BY t.date_transaction, t.time_transaction, t.id
          LIMIT :limit OFFSET :offset"
     );
@@ -55,145 +110,150 @@ try {
     $stmt->execute();
     $requests = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-    if ($total === 0) {
-        $pesan = 'Data contoh: tabel transaction belum berisi request pengangkutan.';
-    }
-} catch (PDOException $ex) {
-    error_log($ex->getMessage());
-    $pesan = 'Data contoh: database gagal dibaca (' . $ex->getMessage() . ')';
-    $total = 0;
-}
-
-// Data contoh hanya muncul kalau belum ada data asli
-if ($total === 0) {
-    $total  = 50;
-    $page   = min($page, (int) ceil($total / $perPage));
-    $offset = ($page - 1) * $perPage;
-    $requests = array_fill(0, min($perPage, $total - $offset), [
-        'id' => 0,
-        'foto_barang' => 'KTP.png',
-        'nama_barang' => 'Meja',
-        'kategori' => 'Furniture',
-        'nama_pemberi' => 'Mas Ganteng',
-        'hp_pemberi' => '08342198860',
-        'nama_penerima' => 'Mba Cantik',
-        'hp_penerima' => '08342198860',
-        'asal' => 'TA 12',
-        'tujuan' => 'London',
-        'tanggal_pengambilan' => '2008-01-27',
-    ]);
+    // Terselesaikan = pengangkutan diterima dan barang sudah sampai ke pengklaim.
+    $stmt = $db->prepare(
+        "SELECT COUNT(*) AS total, COALESCE(SUM(date_transaction = ?), 0) AS hari_ini
+         FROM `transaction`
+         WHERE delivery_support = 1 AND delivery_status = 'accepted' AND deleted_at IS NULL
+           AND status IN ('picked_up', 'proof_submitted', 'proof_revision', 'completed')"
+    );
+    $stmt->execute([date('Y-m-d')]);
+    $count = $stmt->fetch(PDO::FETCH_ASSOC);
+    $totalSelesai = (int) $count['total'];
+    $selesaiHariIni = (int) $count['hari_ini'];
+} catch (PDOException $e) {
+    error_log($e->getMessage());
+    $loadError = true;
 }
 
 $totalPages = max(1, (int) ceil($total / $perPage));
-$from = $offset + 1;
-$to   = $offset + count($requests);
+$from = $total === 0 ? 0 : $offset + 1;
+$to = $offset + count($requests);
 
 function e($value): string
 {
     return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 }
 
-function tanggalIndo(?string $date): string
-{
-    if (!$date) {
-        return '-';
-    }
-    $bulan = [1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-              'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-    $time = strtotime($date);
-    return date('j', $time) . ' ' . $bulan[(int) date('n', $time)] . ' ' . date('Y', $time);
-}
+$namaHari = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 ?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Request Pengangkutan - reClaim</title>
-<link href="<?= htmlspecialchars(asset('src/output.css')) ?>" rel="stylesheet">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Request To Do Pengangkutan - reClaim</title>
+    <link href="<?= e(asset('src/output.css')) ?>" rel="stylesheet">
 </head>
-<body class="min-h-screen bg-slate-50 text-slate-900">
-<?php include __DIR__ . '/admin-sidebar.php'; ?>
+<body class="min-h-screen bg-[#f1f1f1] text-sm text-neutral-900">
+<div class="flex min-h-screen">
+    <?php include __DIR__ . '/admin-sidebar.php'; ?>
 
-<!-- style inline: posisi tetap benar walaupun output.css belum di-build ulang (16rem = lebar sidebar) -->
-<main class="bg-slate-50 px-8 py-8" style="position:fixed; top:0; right:0; bottom:0; left:16rem; overflow-y:auto;">
-    <h1 class="text-xl font-semibold">Request Pengangkutan</h1>
+    <div class="min-w-0 flex-1">
+        <header class="flex h-20 items-center border-b border-neutral-200 bg-white px-8">
+            <h1 class="text-lg font-semibold">Request To Do Pengangkutan</h1>
+        </header>
 
-    <?php if ($pesan !== ''): ?>
-        <p class="mt-3 text-sm text-amber-700"><?= e($pesan) ?></p>
-    <?php endif; ?>
-
-    <!-- Pagination -->
-    <div class="mt-8 flex justify-end">
-        <nav class="flex items-center gap-3 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm" aria-label="Halaman">
-            <span class="mr-3"><?= $from ?> - <?= $to ?> dari <?= $total ?> laporan</span>
-
-            <?php if ($page > 1): ?>
-                <a href="?page=<?= $page - 1 ?>" class="px-1 font-bold text-red-600 hover:text-red-800" aria-label="Sebelumnya">&#8249;</a>
-            <?php else: ?>
-                <span class="px-1 font-bold text-slate-300">&#8249;</span>
+        <main class="p-6">
+            <?php if ($notice !== ''): ?>
+                <p role="status" class="mb-4 rounded-lg px-4 py-3 <?= $noticeIsError ? 'bg-red-50 text-red-700' : 'bg-teal-50 text-teal-800' ?>"><?= e($notice) ?></p>
+            <?php endif; ?>
+            <?php if ($loadError): ?>
+                <p role="alert" class="mb-4 rounded-lg bg-red-50 px-4 py-3 text-red-700">Gagal membaca database. Pastikan migrasi-pengangkutan.sql sudah dijalankan.</p>
             <?php endif; ?>
 
-            <?php if ($page < $totalPages): ?>
-                <a href="?page=<?= $page + 1 ?>" class="px-1 font-bold text-red-600 hover:text-red-800" aria-label="Berikutnya">&#8250;</a>
-            <?php else: ?>
-                <span class="px-1 font-bold text-slate-300">&#8250;</span>
-            <?php endif; ?>
-        </nav>
-    </div>
-
-    <!-- Tabel -->
-    <div class="mt-4 overflow-x-auto rounded-xl border border-slate-300 bg-white">
-        <table class="w-full text-center text-sm" style="width:100%; min-width:900px;">
-            <thead class="bg-slate-100">
-                <tr>
-                    <?php foreach (['No', 'Foto Barang', 'Nama Barang', 'Pemberi', 'Penerima', 'Asal - Tujuan', 'Tanggal Pengambilan', 'Aksi'] as $judul): ?>
-                        <th scope="col" class="px-3 py-3 font-medium"><?= $judul ?></th>
-                    <?php endforeach; ?>
-                </tr>
-            </thead>
-            <tbody>
-                <?php if (empty($requests)): ?>
-                    <tr>
-                        <td colspan="8" class="px-3 py-10 text-slate-500">Belum ada request pengangkutan.</td>
-                    </tr>
-                <?php endif; ?>
-
-                <?php foreach ($requests as $i => $row): ?>
-                    <tr class="even:bg-slate-100">
-                        <td class="px-3 py-2"><?= $offset + $i + 1 ?></td>
-                        <td class="px-3 py-2">
-                            <?php if (!empty($row['foto_barang'])): ?>
-                                <a href="<?= e(asset('uploads/barang/' . rawurlencode($row['foto_barang']))) ?>"
-                                   target="_blank" rel="noopener"
-                                   class="text-blue-700 underline"><?= e($row['foto_barang']) ?></a>
-                            <?php else: ?>
-                                -
-                            <?php endif; ?>
-                        </td>
-                        <td class="px-3 py-2"><?= e(implode(' - ', array_filter([$row['nama_barang'], $row['kategori']]))) ?></td>
-                        <td class="px-3 py-2 leading-tight">
-                            <?= e($row['nama_pemberi'] ?: '-') ?>
-                            <?php if (!empty($row['hp_pemberi'])): ?><br>(<?= e($row['hp_pemberi']) ?>)<?php endif; ?>
-                        </td>
-                        <td class="px-3 py-2 leading-tight">
-                            <?= e($row['nama_penerima'] ?: '-') ?>
-                            <?php if (!empty($row['hp_penerima'])): ?><br>(<?= e($row['hp_penerima']) ?>)<?php endif; ?>
-                        </td>
-                        <td class="px-3 py-2"><?= e($row['asal'] ?: '-') ?> - <?= e($row['tujuan'] ?: '-') ?></td>
-                        <td class="px-3 py-2"><?= e(tanggalIndo($row['tanggal_pengambilan'])) ?></td>
-                        <td class="px-3 py-2">
-                            <a href="pilih-petugas.php?id=<?= (int) $row['id'] ?>"
-                               class="inline-block whitespace-nowrap rounded-md bg-cyan-800 px-3 py-2 text-xs font-medium text-white hover:bg-cyan-900"
-                               style="display:inline-block; white-space:nowrap; background:#277580; color:#fff; padding:8px 12px; border-radius:6px;">
-                                Pilih Petugas
-                            </a>
-                        </td>
-                    </tr>
+            <div class="grid gap-4 sm:grid-cols-2 lg:max-w-2xl">
+                <?php foreach ([['Request hari ini terselesaikan', $selesaiHariIni, '&#128101;'], ['Total request terselesaikan', $totalSelesai, '&#10003;']] as [$label, $value, $icon]): ?>
+                    <div class="flex items-center gap-4 rounded-xl border border-neutral-200 bg-white p-4">
+                        <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-[#7e9cb5] text-2xl text-white" aria-hidden="true"><?= $icon ?></span>
+                        <div>
+                            <p class="text-xs text-neutral-500"><?= $label ?></p>
+                            <p class="text-2xl font-bold text-[#5b7f9b]"><?= $value ?></p>
+                        </div>
+                    </div>
                 <?php endforeach; ?>
-            </tbody>
-        </table>
+            </div>
+
+            <div class="mt-6 flex justify-end">
+                <nav class="flex items-center gap-3 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs" aria-label="Halaman">
+                    <span><?= $from ?> - <?= $to ?> dari <?= $total ?> Reservasi</span>
+                    <?php if ($page > 1): ?>
+                        <a href="?page=<?= $page - 1 ?>" class="text-lg font-bold text-[#27757f]" aria-label="Sebelumnya">&#8249;</a>
+                    <?php else: ?>
+                        <span class="text-lg font-bold text-neutral-300">&#8249;</span>
+                    <?php endif; ?>
+                    <?php if ($page < $totalPages): ?>
+                        <a href="?page=<?= $page + 1 ?>" class="text-lg font-bold text-[#27757f]" aria-label="Berikutnya">&#8250;</a>
+                    <?php else: ?>
+                        <span class="text-lg font-bold text-neutral-300">&#8250;</span>
+                    <?php endif; ?>
+                </nav>
+            </div>
+
+            <!-- min-h memberi ruang untuk menu Aksi di baris terbawah -->
+            <div class="mt-3 min-h-64 overflow-x-auto rounded-xl border border-neutral-200 bg-white">
+                <table class="w-full min-w-3xl text-center text-xs">
+                    <thead class="bg-neutral-100">
+                        <tr>
+                            <?php foreach (['No', 'Nama Barang', 'Foto Barang', 'Asal - Tujuan', 'Petugas', 'Hari', 'Jam', 'Aksi'] as $judul): ?>
+                                <th scope="col" class="px-3 py-3 font-medium"><?= $judul ?></th>
+                            <?php endforeach; ?>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if ($requests === []): ?>
+                            <tr><td colspan="8" class="px-3 py-10 text-neutral-500">Belum ada request pengangkutan.</td></tr>
+                        <?php endif; ?>
+
+                        <?php foreach ($requests as $i => $row): ?>
+                            <?php
+                            $date = $row['date_transaction'] ? strtotime($row['date_transaction']) : false;
+                            $time = $row['time_transaction'] ? strtotime($row['time_transaction']) : false;
+                            ?>
+                            <tr class="even:bg-neutral-100">
+                                <td class="px-3 py-2"><?= $offset + $i + 1 ?></td>
+                                <td class="px-3 py-2"><?= e($row['item_name']) ?><br>(<?= e($row['category_name']) ?>)</td>
+                                <td class="px-3 py-2">
+                                    <?php if ($row['picture']): ?>
+                                        <a href="<?= e(asset($row['picture'])) ?>" target="_blank" rel="noopener" class="text-blue-700 underline"><?= e(basename($row['picture'])) ?></a>
+                                    <?php else: ?>
+                                        -
+                                    <?php endif; ?>
+                                </td>
+                                <td class="px-3 py-2"><?= e($row['location']) ?> - <?= e($row['handover_location'] ?: 'belum ditentukan') ?></td>
+                                <td class="px-3 py-2">
+                                    <?php if ($row['helper_name']): ?>
+                                        <?= e($row['helper_name']) ?><br>(<?= e($row['helper_contact']) ?>)
+                                    <?php else: ?>
+                                        Belum ada petugas
+                                    <?php endif; ?>
+                                </td>
+                                <td class="px-3 py-2">
+                                    <?php if ($date): ?><?= $namaHari[(int) date('w', $date)] ?><br><?= date('d/m/Y', $date) ?><?php else: ?>-<?php endif; ?>
+                                </td>
+                                <td class="px-3 py-2"><?= $time ? date('H.i', $time) . ' - ' . date('H.i', $time + 3600) : '-' ?></td>
+                                <td class="px-3 py-2">
+                                    <?php if ($row['delivery_status'] === 'pending'): ?>
+                                        <details name="aksi" class="inline-block w-24">
+                                            <summary class="cursor-pointer list-none rounded-md bg-[#27757f] py-2 text-white">Aksi &#9662;</summary>
+                                            <form method="post" action="?page=<?= $page ?>" class="mt-1 space-y-1">
+                                                <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+                                                <input type="hidden" name="claim_id" value="<?= (int) $row['id'] ?>">
+                                                <button name="action" value="terima" class="w-full rounded-md bg-green-600 py-2 text-white">&#10003; Terima</button>
+                                                <button name="action" value="tolak" onclick="return confirm('Tolak request pengangkutan ini?')" class="w-full rounded-md bg-red-600 py-2 text-white">&#10005; Tolak</button>
+                                            </form>
+                                        </details>
+                                    <?php else: ?>
+                                        <span class="rounded-full bg-green-100 px-3 py-1 font-semibold text-green-700">Diterima</span>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </main>
     </div>
-</main>
+</div>
 </body>
 </html>
