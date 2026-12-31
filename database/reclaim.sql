@@ -112,6 +112,7 @@ CREATE TABLE `transaction` (
   `time_transaction` time DEFAULT NULL,
   `handover_location` text DEFAULT NULL,
   `delivery_support` tinyint(1) NOT NULL,
+  `delivery_status` enum('pending','accepted','rejected') NOT NULL DEFAULT 'pending',
   `proof_path` varchar(255) DEFAULT NULL,
   `proof_status` varchar(20) NOT NULL DEFAULT 'none',
   `proof_declaration` tinyint(1) NOT NULL DEFAULT 0,
