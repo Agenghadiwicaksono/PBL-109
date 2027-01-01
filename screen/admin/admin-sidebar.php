@@ -1,9 +1,9 @@
 <?php
 $adminMenu = $adminMenu ?? [
     ['key' => 'beranda', 'label' => 'Beranda', 'href' => url('screen/admin/beranda-screen.php')],
-    ['key' => 'petugas', 'label' => 'Kelola Petugas', 'href' => url('screen/admin/petugas-screen.php')],
+    ['key' => 'petugas', 'label' => 'CRUD Petugas', 'href' => url('screen/admin/petugas-screen.php')],
     ['key' => 'pengangkutan', 'label' => 'Request Pengangkutan', 'href' => url('screen/admin/pengangkutan-screen.php')],
-    ['key' => 'laporan', 'label' => 'Laporan Pengangkutan', 'href' => url('screen/admin/laporan-screen.php')],
+    ['key' => 'laporan', 'label' => 'To Do Pengangkutan', 'href' => url('screen/admin/laporan-screen.php')],
 ];
 
 $adminIcons = [
@@ -21,7 +21,7 @@ $adminActive = $adminActive ?? '';
              class="h-11 w-11 shrink-0 object-contain brightness-0 invert">
         <span class="leading-tight">
             <span class="block text-lg font-bold tracking-tight">reClaim</span>
-            <span class="block text-sm font-medium text-white/90">Dasbor Admin</span>
+            <span class="block text-sm font-medium text-white/90">Dasbor Satuan Umum</span>
         </span>
     </a>
 
