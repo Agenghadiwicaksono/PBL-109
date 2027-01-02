@@ -1,5 +1,7 @@
 <?php
 require __DIR__ . '/../../includes/bootstrap.php';
+require __DIR__ . '/../../routes/proses_tambah_petugas.php';
+
 
 $adminActive = 'petugas';
 ?>
@@ -27,24 +29,37 @@ $adminActive = 'petugas';
             </header>
 
             <main class="p-3 md:p-6">
+                <?php if ($pesan !== ''): ?>
+                    <div class="mb-4 rounded-lg border bg-white p-3 font-semibold"><?= htmlspecialchars($pesan) ?></div>
+                <?php endif; ?>
+
                 <section class="rounded-xl bg-white p-4 md:px-7 md:pb-9">
                     <h2 id="judul" class="text-lg font-bold">Tambah Petugas</h2>
                     <p class="mb-6 text-xs">Isi data petugas yang siap mengangkut barang</p>
 
-                    <form id="form" class="grid gap-4 lg:grid-cols-[1fr_1fr_auto] lg:items-end lg:gap-8">
+                    <form id="form" method="post" class="grid gap-4 lg:grid-cols-[1fr_1fr_auto] lg:items-end lg:gap-8">
+                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['csrf']) ?>">
+                        <input type="hidden" name="aksi" value="simpan">
+                        <input type="hidden" name="id" id="idPetugas" value="">
                         <label class="text-xs font-semibold">Nama Petugas
                             <span class="relative mt-1 block">
                                 <svg viewBox="0 0 24 24" fill="currentColor" class="absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2"><circle cx="12" cy="7" r="5"/><path d="M2 22c0-5 4.5-8 10-8s10 3 10 8z"/></svg>
-                                <input id="nama" required placeholder="Nama petugas" class="h-12 w-full rounded-lg bg-neutral-100 pl-14 pr-4 text-sm font-normal">
+                                <input id="nama" name="nama" required placeholder="Nama petugas" class="h-12 w-full rounded-lg bg-neutral-100 pl-14 pr-4 text-sm font-normal">
                             </span>
                         </label>
                         <label class="text-xs font-semibold">Nomor Telepon
                             <span class="relative mt-1 block">
                                 <svg viewBox="0 0 24 24" fill="currentColor" class="absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z"/></svg>
-                                <input id="telepon" type="tel" required pattern="[0-9]{9,14}" title="Isi 9 sampai 14 angka" placeholder="Nomor telepon" class="h-12 w-full rounded-lg bg-neutral-100 pl-14 pr-4 text-sm font-normal">
+                                <input id="telepon" name="telepon" type="tel" required pattern="[0-9]{9,14}" title="Isi 9 sampai 14 angka" placeholder="Nomor telepon" class="h-12 w-full rounded-lg bg-neutral-100 pl-14 pr-4 text-sm font-normal">
                             </span>
                         </label>
                         <button class="h-12 rounded-lg bg-[#27757f] px-4 text-base font-medium text-white">Simpan Petugas</button>
+                    </form>
+
+                    <form id="formHapus" method="post" class="hidden">
+                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['csrf']) ?>">
+                        <input type="hidden" name="aksi" value="hapus">
+                        <input type="hidden" name="id" id="idHapus">
                     </form>
                 </section>
 
@@ -76,11 +91,11 @@ $adminActive = 'petugas';
     </div>
 
 <script>
-// Data contoh, belum dari database
-let petugas = [];
-for (let i = 1; i <= 20; i++) {
-    petugas.push({ id: i, nama: 'Mas Dheny', telepon: '08342198860', bertugas: i === 2 });
-}
+// Mengambil data petugas dari database melalui PHP
+let petugas = <?= json_encode(
+    $dataPetugas,
+    JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT
+) ?>;
 
 let halaman = 1;
 let idEdit = null;
@@ -155,42 +170,35 @@ function tampilkan() {
 
 function kosongkanForm() {
     idEdit = null;
+    document.getElementById('idPetugas').value = '';
     form.reset();
     judul.textContent = 'Tambah Petugas';
 }
 
 function ubah(id) {
-    const p = petugas.find(function (item) { return item.id === id; });
+    const p = petugas.find(function (item) {
+        return item.id === id;
+    });
+
+    if (!p) return;
+
     idEdit = id;
+    document.getElementById('idPetugas').value = id;
+
     nama.value = p.nama;
     telepon.value = p.telepon;
+
     judul.textContent = 'Edit Petugas';
     nama.focus();
 }
 
 function hapus(id) {
     if (!confirm('Hapus petugas ini?')) return;
-    petugas = petugas.filter(function (item) { return item.id !== id; });
-    if (idEdit === id) kosongkanForm();
-    tampilkan();
+
+    document.getElementById('idHapus').value = id;
+
+    document.getElementById('formHapus').submit();
 }
-
-form.onsubmit = function (e) {
-    e.preventDefault();
-
-    if (idEdit === null) {
-        petugas.unshift({ id: Date.now(), nama: nama.value, telepon: telepon.value, bertugas: false });
-        halaman = 1;
-        cari.value = '';
-    } else {
-        const p = petugas.find(function (item) { return item.id === idEdit; });
-        p.nama = nama.value;
-        p.telepon = telepon.value;
-    }
-
-    kosongkanForm();
-    tampilkan();
-};
 
 cari.oninput = function () { halaman = 1; tampilkan(); };
 sebelum.onclick = function () { halaman--; tampilkan(); };

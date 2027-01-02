@@ -1,7 +1,7 @@
 <?php
 $host = "localhost";
 $username = "root";
-$password = "root123";
+$password = "";
 $dbname = "reclaim";
 
 try {
